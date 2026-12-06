@@ -1,5 +1,7 @@
 import {createContext,useContext,type ReactNode} from 'react'
+import type {Product} from './catalog'
 import type {State} from './model'
+type AddedPopup = { item: Product; quantity: number } | null
 type Store = {
   state:State
   update:(change:(previous:State)=>State)=>void
@@ -8,6 +10,9 @@ type Store = {
   addedCount:number
   openCart:(added?:number)=>void
   closeCart:()=>void
+  addedPopup:AddedPopup
+  showAddedPopup:(item:Product, quantity?:number)=>void
+  closeAddedPopup:()=>void
 }
 const Context=createContext<Store|null>(null)
 export function StoreProvider({value,children}:{value:Store;children:ReactNode}) {

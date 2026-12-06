@@ -1,9 +1,11 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {BrowserRouter,Link,Route,Routes,useLocation,useNavigationType} from 'react-router-dom'
-import {CartDrawer,Header,Wordmark,Empty} from './components'
+import {AddedToCartModal,CartDrawer,Footer,Header,Empty} from './components'
+import type {Product} from './catalog'
 import {Home,ProductPage,Shop} from './storefront'
 import {Account,CartPage,Checkout,OrderPage,SignIn} from './buyer'
+import {ContactPage} from './contact'
 import {loadState,saveState,type State} from './model'
 import {StoreProvider} from './store'
 import './styles.css'
@@ -34,6 +36,7 @@ function App(){
   const [message,setMessage]=useState('')
   const [cartOpen,setCartOpen]=useState(false)
   const [addedCount,setAddedCount]=useState(0)
+  const [addedPopup,setAddedPopup]=useState<{item:Product;quantity:number}|null>(null)
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
   const latest=useRef(state)
   function announce(text:string){
@@ -42,12 +45,20 @@ function App(){
     timer.current=setTimeout(()=>setMessage(''),3200)
   }
   function openCart(added=0){
+    setAddedPopup(null)
     setAddedCount(added)
     setCartOpen(true)
   }
   function closeCart(){
     setCartOpen(false)
     setAddedCount(0)
+  }
+  function showAddedPopup(item:Product,quantity=1){
+    setCartOpen(false)
+    setAddedPopup({item,quantity})
+  }
+  function closeAddedPopup(){
+    setAddedPopup(null)
   }
   function update(change:(previous:State)=>State){
     const next=change(latest.current)
@@ -60,17 +71,18 @@ function App(){
     window.addEventListener('storage',sync)
     return ()=>{window.removeEventListener('storage',sync);clearTimeout(timer.current)}
   },[])
-  return <StoreProvider value={{state,update,announce,cartOpen,addedCount,openCart,closeCart}}>
+  return <StoreProvider value={{state,update,announce,cartOpen,addedCount,openCart,closeCart,addedPopup,showAddedPopup,closeAddedPopup}}>
     <RestoreScroll/><Header/>
     {cartOpen&&<CartDrawer/>}
+    {addedPopup&&<AddedToCartModal/>}
     <main id="main" tabIndex={-1}><Routes>
       <Route path="/" element={<Home/>}/><Route path="/shop" element={<Shop/>}/>
       <Route path="/product/:slug" element={<ResetProduct><ProductPage/></ResetProduct>}/>
       <Route path="/cart" element={<CartPage/>}/><Route path="/sign-in" element={<SignIn/>}/>
-      <Route path="/checkout" element={<Checkout/>}/><Route path="/order/:id" element={<OrderPage/>}/><Route path="/account" element={<Account/>}/>
+      <Route path="/checkout" element={<Checkout/>}/><Route path="/order/:id" element={<OrderPage/>}/><Route path="/account" element={<Account/>}/><Route path="/contact" element={<ContactPage/>}/>
       <Route path="*" element={<div className="wrap page"><Empty title="Page not found" body="Return to the catalog to continue shopping."><Link className="button primary" to="/shop">Browse products</Link></Empty></div>}/>
     </Routes></main>
-    <footer><div className="wrap footer-inner"><Wordmark/><span>Wholesale packaging and business supplies</span><div><Link to="/shop">Shop</Link><Link to="/account">My account</Link><Link to="/cart">Cart</Link></div></div></footer>
+    <Footer/>
     <div aria-live="polite" role="status" className={message?'toast':'sr-only'}>{message}</div>
   </StoreProvider>
 }

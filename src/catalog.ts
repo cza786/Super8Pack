@@ -1,4 +1,27 @@
 export const departments = [{"id": "takeaway", "name": "Takeaway packaging", "icon": "package", "groups": [["Boxes", "Foam boxes", "Bagasse boxes", "Paper & noodle boxes", "Sushi boxes"], ["Bowls & containers", "Salad bowls", "Soup bowls", "Sauce cups", "Microwave containers"], ["Trays, plates & bags", "Aluminum & sealing trays", "Paper plates & boards", "Carrier bags & wrapping"]]}, {"id": "table", "name": "Cups & table service", "icon": "cup", "groups": [["Cups & straws", "Cold & clear cups", "Paper & coffee cups", "Drinking straws"], ["Napkins & dining", "White & cocktail napkins", "Motif & colored napkins", "Cutlery & skewers", "Tablecloths & candles"]]}, {"id": "food", "name": "Food & drinks", "icon": "food", "groups": [["Specialty drinks & treats", "Plum & rice wines", "Fortune cookies"]]}, {"id": "cleaning", "name": "Cleaning & hygiene", "icon": "clean", "groups": [["Cleaners & disinfectants", "Surface & kitchen cleaners", "Disinfectants & soaps"], ["Hygiene & protection", "Hygiene paper & bin bags", "Gloves & masks"]]}, {"id": "equipment", "name": "Shop supplies & equipment", "icon": "shop", "groups": [["Sealing & dispensers", "Tray sealers & film", "Dispensers"], ["POS & catering fuel", "Thermal rolls & tape", "Chafing fuel"]]}]
+export type FeaturedCategory = {
+  slug: string; department: string; category: string; label: string; image: string; accent: string
+}
+export const featuredCategories: FeaturedCategory[] = [
+  {slug:'foam-boxes',department:'takeaway',category:'Foam boxes',label:'Foam boxes',image:'/categories/foam-boxes.webp',accent:'#cde7ec'},
+  {slug:'paper-noodle-boxes',department:'takeaway',category:'Paper & noodle boxes',label:'Noodle boxes',image:'/categories/paper-noodle-boxes.webp',accent:'#ffebb0'},
+  {slug:'sushi-boxes',department:'takeaway',category:'Sushi boxes',label:'Sushi boxes',image:'/categories/sushi-boxes.webp',accent:'#fad0e3'},
+  {slug:'bagasse-boxes',department:'takeaway',category:'Bagasse boxes',label:'Bagasse boxes',image:'/categories/bagasse-boxes.webp',accent:'#d9ecd8'},
+  {slug:'salad-bowls',department:'takeaway',category:'Salad bowls',label:'Salad bowls',image:'/categories/salad-bowls.webp',accent:'#d3ecdc'},
+  {slug:'soup-bowls',department:'takeaway',category:'Soup bowls',label:'Soup bowls',image:'/categories/soup-bowls.webp',accent:'#fde1c9'},
+  {slug:'sauce-cups',department:'takeaway',category:'Sauce cups',label:'Sauce cups',image:'/categories/sauce-cups.webp',accent:'#e3ddf8'},
+  {slug:'microwave-containers',department:'takeaway',category:'Microwave containers',label:'Microwave boxes',image:'/categories/microwave-containers.webp',accent:'#d8e4f6'},
+  {slug:'aluminum-trays',department:'takeaway',category:'Aluminum & sealing trays',label:'Aluminum trays',image:'/categories/aluminum-trays.webp',accent:'#dce6ee'},
+  {slug:'carrier-bags',department:'takeaway',category:'Carrier bags & wrapping',label:'Carrier bags',image:'/categories/carrier-bags.webp',accent:'#f6e2cf'},
+  {slug:'coffee-cups',department:'table',category:'Paper & coffee cups',label:'Coffee cups',image:'/categories/coffee-cups.webp',accent:'#eedfcf'},
+  {slug:'cold-cups',department:'table',category:'Cold & clear cups',label:'Cold cups',image:'/categories/cold-cups.webp',accent:'#cce7f2'},
+  {slug:'drinking-straws',department:'table',category:'Drinking straws',label:'Drinking straws',image:'/categories/drinking-straws.webp',accent:'#fde0e4'},
+  {slug:'motif-napkins',department:'table',category:'Motif & colored napkins',label:'Napkins',image:'/categories/motif-napkins.webp',accent:'#dcf0d5'},
+  {slug:'cutlery-skewers',department:'table',category:'Cutlery & skewers',label:'Cutlery & skewers',image:'/categories/cutlery-skewers.webp',accent:'#ffebb0'},
+  {slug:'plum-wines',department:'food',category:'Plum & rice wines',label:'Plum & rice wines',image:'/categories/plum-wines.webp',accent:'#f5d4df'},
+  {slug:'kitchen-cleaners',department:'cleaning',category:'Surface & kitchen cleaners',label:'Kitchen cleaners',image:'/categories/kitchen-cleaners.webp',accent:'#d2eef2'},
+  {slug:'tray-sealers',department:'equipment',category:'Tray sealers & film',label:'Tray sealers',image:'/categories/tray-sealers.webp',accent:'#e2e7ed'},
+]
 export const labels: Record<string,string> = {
   brand:'Brand', material:'Material', colour:'Colour', capacity:'Capacity', dimensions:'Dimensions',
   layers:'Ply / layers', fold:'Fold', lid:'Lid included', units:'Units', stock:'Availability',
@@ -860,8 +883,11 @@ export function results(scope:Product[], query:URLSearchParams) {
   }))
   const sort=query.get('sort')
   if(sort==='name') matched.sort((a,b)=>a.name.localeCompare(b.name))
+  if(sort==='name-desc') matched.sort((a,b)=>b.name.localeCompare(a.name))
   if(sort==='low') matched.sort((a,b)=>a.price-b.price)
   if(sort==='high') matched.sort((a,b)=>b.price-a.price)
+  if(sort==='model-asc') matched.sort((a,b)=>a.number.localeCompare(b.number,undefined,{numeric:true}))
+  if(sort==='model-desc') matched.sort((a,b)=>b.number.localeCompare(a.number,undefined,{numeric:true}))
   return matched
 }
 export function withoutFilters(query:URLSearchParams) {

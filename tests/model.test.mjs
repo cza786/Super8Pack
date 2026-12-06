@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {cartLines,delivery,demoAddresses,history,reorder,subtotal} from '../src/model.ts'
-import {catalogScope,results} from '../src/catalog.ts'
+import {catalogScope,featuredCategories,results} from '../src/catalog.ts'
 
 test('cart demo and exact delivery boundary',()=>{
   const cart={'001pb-brown-hamburger-box-paper-w':4,'043-salad-bowl-b3':2}
@@ -31,4 +31,11 @@ test('filters select OR within an attribute and AND across attributes',()=>{
   assert.equal(catalogScope(new URLSearchParams('q=196040')).length,1)
   assert.equal(catalogScope(new URLSearchParams('q=Pflaumenwein')).length>=5,true)
   assert.equal(catalogScope(new URLSearchParams('q=definitely-missing')).length,0)
+})
+test('featured categories map to valid non-empty catalog sections',()=>{
+  assert.equal(featuredCategories.length,18)
+  for(const item of featuredCategories){
+    const matched=catalogScope(new URLSearchParams({department:item.department,category:item.category}))
+    assert.equal(matched.length>0,true,`Expected products for ${item.category}`)
+  }
 })
