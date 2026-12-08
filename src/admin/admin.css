@@ -1,6 +1,7 @@
 /* SUPER8PACK Wholesale Administration — Matches SUPER8-Admin-Screens.pdf */
 
-.adm-shell{
+.adm-shell,
+.adm-signin-page{
   --adm-bg:#f6f5f0;
   --adm-sidebar:#f4f3ee;
   --adm-surface:#ffffff;
@@ -13,6 +14,9 @@
   --adm-blue-soft:#e9efff;
   --adm-dark:#1e241d;
   --adm-radius:14px;
+}
+
+.adm-shell{
   display:flex;
   min-height:100vh;
   background:var(--adm-bg);
