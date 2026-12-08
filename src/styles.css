@@ -128,7 +128,7 @@ select{appearance:none;padding-right:27px;background-image:linear-gradient(45deg
 .mobile-filter{display:none}
 .drawer{border:0;padding:0;width:min(100%,560px);max-width:none;margin:auto auto 0;max-height:88dvh;overflow:hidden;border-radius:15px 15px 0 0;color:var(--navy);background:white}
 .drawer::backdrop{background:#0a153373}
-.drawer-panel{display:flex;flex-direction:column;max-height:88dvh;padding:0 17px 16px;overflow:auto}
+.drawer-panel{display:flex;flex-direction:column;max-height:88dvh;padding:0 17px 16px;overflow:auto;overscroll-behavior:contain}
 .drawer-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;background:white;position:sticky;top:0;z-index:1}
 .drawer-content{padding-bottom:15px}
 .drawer-actions{position:sticky;bottom:-16px;background:white;border-top:1px solid var(--line);padding:12px 0}
@@ -348,7 +348,8 @@ select{appearance:none;padding-right:27px;background-image:linear-gradient(45deg
 
 /* Hero Split Section (Docked white sidebar card + right tag pills + banner) */
 .hero-section{padding:0 0 14px;background:#fff}
-.hero-shell{width:min(100% - 40px,1340px);display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;align-items:start}
+.hero-shell{width:min(100% - 40px,1340px);display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+.hero-shell:where(.has-sidebar){grid-template-columns:280px minmax(0,1fr)}
 .hero-sidebar{position:relative;background:#fff;border-radius:14px;box-shadow:0 8px 26px #15104212;border:1px solid #eceef5;z-index:15;margin-top:16px;padding:6px 0 10px}
 .hero-sidebar-list{list-style:none;margin:0;padding:2px 0}
 .hero-sidebar-item{position:relative}
@@ -448,15 +449,15 @@ select{appearance:none;padding-right:27px;background-image:linear-gradient(45deg
   .wordmark{font-size:1.28rem}
   .static-search-band{padding:10px 0 2px}
   .static-search-capsule{grid-template-columns:1fr;gap:6px;padding:5px;border-radius:20px}
-  .static-cats-btn{height:40px;font-size:.86rem;padding:0 14px}
+  .static-cats-btn{height:44px;font-size:.86rem;padding:0 14px}
   .static-cats-dropdown{grid-template-columns:1fr;width:min(calc(100vw - 24px),420px)}
   .static-cats-panel{display:none}
-  .static-search-form{height:40px;padding:3px 3px 3px 12px}
+  .static-search-form{height:44px;padding:3px 3px 3px 12px}
   .static-search-dept{min-width:94px;max-width:118px;font-size:.78rem;padding:0 18px 0 2px}
-  .static-search-form input{padding:5px 10px;font-size:.84rem}
+  .static-search-form input{padding:5px 8px;font-size:1rem}
   .static-search-submit{height:34px;padding:0 16px;font-size:.72rem}
   .head-links{gap:7px}
-  .head-links .head-icon-btn{width:36px;height:36px;padding:0;gap:0;border-radius:7px}
+  .head-links .head-icon-btn{width:44px;height:44px;padding:0;gap:0;border-radius:7px}
   .head-links .head-icon-btn svg{width:17px;height:17px}
   .head-icon-btn b{min-width:16px;height:16px;font-size:.64rem;top:-5px;right:-5px}
   .nav-row{min-height:44px}
@@ -791,11 +792,15 @@ img.lazyloaded{opacity:1;transform:perspective(820px) rotateY(0deg) scale(1);tra
 .newsletter-banner{background:#433e7a;color:#fff;border-radius:14px;padding:clamp(22px,3vw,34px) clamp(20px,3.2vw,42px);display:flex;align-items:center;justify-content:space-between;gap:20px 34px;flex-wrap:wrap;box-shadow:0 12px 30px #19153f1f}
 .newsletter-copy h2{font-size:clamp(1.35rem,2.2vw,1.85rem);font-weight:500;letter-spacing:-.02em;margin:0 0 6px}
 .newsletter-copy p{margin:0;font-size:.86rem;color:#dedcf5}
-.newsletter-form{flex:1 1 360px;max-width:560px;background:#fff;border-radius:8px;padding:5px;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px #09062424}
+.newsletter-form{flex:1 1 360px;min-width:0;max-width:560px;background:#fff;border-radius:8px;padding:5px;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px #09062424}
 .newsletter-form input{flex:1;min-width:0;border:0;padding:8px 14px;font-size:.88rem;color:#1b1d2c;background:transparent;outline:none}
 .newsletter-form input::placeholder{color:#8c92a4}
 .newsletter-btn{height:40px;padding:0 22px;border:0;border-radius:6px;background:var(--accent);color:#fff;font-size:.78rem;font-weight:750;letter-spacing:.04em;white-space:nowrap;transition:background .18s ease}
 .newsletter-btn:hover{background:var(--blue-hover)}
+@media(max-width:400px){
+  .newsletter-form input{padding-inline:8px;font-size:1rem}
+  .newsletter-btn{padding-inline:12px}
+}
 
 .footer-main-band{padding:26px 0 42px;background:#fff}
 .footer-main-grid{display:grid;grid-template-columns:minmax(260px,1.15fr) minmax(0,2fr);gap:36px 56px;align-items:start}

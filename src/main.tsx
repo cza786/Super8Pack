@@ -6,6 +6,7 @@ import type {Product} from './catalog'
 import {Home,ProductPage,Shop} from './storefront'
 import {Account,CartPage,Checkout,OrderPage,SignIn} from './buyer'
 import {ContactPage} from './contact'
+import {AdminPortal} from './admin/AdminPortal'
 import {loadState,saveState,type State} from './model'
 import {StoreProvider} from './store'
 import './styles.css'
@@ -71,18 +72,30 @@ function App(){
     window.addEventListener('storage',sync)
     return ()=>{window.removeEventListener('storage',sync);clearTimeout(timer.current)}
   },[])
+  const location=useLocation()
+  const isAdmin=location.pathname.startsWith('/admin')
+  const [heroCategoriesOpen,setHeroCategoriesOpen]=useState(true)
   return <StoreProvider value={{state,update,announce,cartOpen,addedCount,openCart,closeCart,addedPopup,showAddedPopup,closeAddedPopup}}>
-    <RestoreScroll/><Header/>
-    {cartOpen&&<CartDrawer/>}
-    {addedPopup&&<AddedToCartModal/>}
-    <main id="main" tabIndex={-1}><Routes>
-      <Route path="/" element={<Home/>}/><Route path="/shop" element={<Shop/>}/>
-      <Route path="/product/:slug" element={<ResetProduct><ProductPage/></ResetProduct>}/>
-      <Route path="/cart" element={<CartPage/>}/><Route path="/sign-in" element={<SignIn/>}/>
-      <Route path="/checkout" element={<Checkout/>}/><Route path="/order/:id" element={<OrderPage/>}/><Route path="/account" element={<Account/>}/><Route path="/contact" element={<ContactPage/>}/>
-      <Route path="*" element={<div className="wrap page"><Empty title="Page not found" body="Return to the catalog to continue shopping."><Link className="button primary" to="/shop">Browse products</Link></Empty></div>}/>
-    </Routes></main>
-    <Footer/>
+    <RestoreScroll/>
+    {isAdmin ? (
+      <Routes>
+        <Route path="/admin/*" element={<AdminPortal/>}/>
+      </Routes>
+    ) : (
+      <>
+        <Header heroCategoriesOpen={heroCategoriesOpen} toggleHeroCategories={()=>setHeroCategoriesOpen(open=>!open)}/>
+        {cartOpen&&<CartDrawer/>}
+        {addedPopup&&<AddedToCartModal/>}
+        <main id="main" tabIndex={-1}><Routes>
+          <Route path="/" element={<Home categoriesOpen={heroCategoriesOpen}/>}/><Route path="/shop" element={<Shop/>}/>
+          <Route path="/product/:slug" element={<ResetProduct><ProductPage/></ResetProduct>}/>
+          <Route path="/cart" element={<CartPage/>}/><Route path="/sign-in" element={<SignIn/>}/>
+          <Route path="/checkout" element={<Checkout/>}/><Route path="/order/:id" element={<OrderPage/>}/><Route path="/account" element={<Account/>}/><Route path="/contact" element={<ContactPage/>}/>
+          <Route path="*" element={<div className="wrap page"><Empty title="Page not found" body="Return to the catalog to continue shopping."><Link className="button primary" to="/shop">Browse products</Link></Empty></div>}/>
+        </Routes></main>
+        <Footer/>
+      </>
+    )}
     <div aria-live="polite" role="status" className={message?'toast':'sr-only'}>{message}</div>
   </StoreProvider>
 }

@@ -1,17 +1,19 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Link,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom'
 import {Check,ChevronDown,ChevronUp,CircleX,CreditCard,Eye,Lock,RefreshCw,Truck} from 'lucide-react'
-import {byId,ui} from './catalog'
+import {ui} from './catalog'
+import {createNotificationForOrder,getEffectiveCustomers,getEffectiveNotifications,getEffectiveOrders,isAddressInServiceArea} from './adminData'
 import {Breadcrumbs,CartSummary,Empty} from './components'
-import {cartLines,companyFields,dateLabel,delivery,demoCompany,history,loadState,money,payments,randomId,reorder,saveState,setQuantity,subtotal,timeline,type Address,type Company,type Fulfillment,type Order,type Payment} from './model'
-import {useStore} from './store'
+import {cartLines,companyFields,dateLabel,delivery,demoCompany,history,loadState,money,payments,productImageSrc,randomId,reorder,saveState,setQuantity,subtotal,timeline,type Address,type AdminCustomer,type Company,type Fulfillment,type Order,type Payment} from './model'
+import {useLiveCatalog,useStore} from './store'
 
 export function CartPage(){
   const {state,update,announce}=useStore()
+  const {liveProductMap,deliveryRules}=useLiveCatalog()
   const location=useLocation()
   const navigate=useNavigate()
   const messages=Array.isArray(location.state?.messages)?(location.state.messages as string[]):[]
-  const lines=cartLines(state.cart)
+  const lines=cartLines(state.cart,liveProductMap)
   const total=subtotal(lines)
   const totalCartons=lines.reduce((sum,line)=>sum+line.quantity,0)
 
@@ -74,7 +76,7 @@ export function CartPage(){
   const netAfterDiscount=Math.max(0,total-discount)
   const estVat=Math.round(netAfterDiscount*0.19)
   const chosenAddress=state.addresses.find(a=>a.id===selectedAddrId)
-  const deliveryStatus=delivery(netAfterDiscount,chosenAddress)
+  const deliveryStatus=delivery(netAfterDiscount,chosenAddress,deliveryRules.minimumCents)
 
   return <div className="wrap page cart-full-page">
     <Breadcrumbs items={[{title:'Shopping Cart'}]}/>
@@ -105,7 +107,7 @@ export function CartPage(){
                 return <tr key={line.id}>
                   <td className="col-img" data-label="Image">
                     <Link className="cart-thumb-box" to={'/product/'+line.slug}>
-                      <img src={'/products/'+line.photo+'.webp'} alt={line.name} width={64} height={64}/>
+                      <img src={productImageSrc(line.photo)} alt={line.name} width={64} height={64}/>
                     </Link>
                   </td>
                   <td className="col-prod" data-label="Product">
@@ -176,7 +178,7 @@ export function CartPage(){
                     </select>
                   </label>
                   <div className="cart-est-summary">
-                    <p>{selectedAddrId?(deliveryStatus.eligible?'Eligible for free standard delivery on this route.':`${money(deliveryStatus.remaining)} more needed for free delivery (eligible routes from ${money(30000)} net). Pickup is always free.`):'Free pickup available at all order values.'}</p>
+                    <p>{selectedAddrId?(deliveryStatus.eligible?'Eligible for free standard delivery on this route.':`${money(deliveryStatus.remaining)} more needed for free delivery (eligible routes from ${money(deliveryRules.minimumCents)} net). Pickup is always free.`):'Free pickup available at all order values.'}</p>
                     <p className="muted">Net total: <strong>{money(netAfterDiscount)}</strong> · Est. 19% VAT: <strong>{money(estVat)}</strong> · Est. Gross: <strong>{money(netAfterDiscount+estVat)}</strong></p>
                   </div>
                 </div>
@@ -244,14 +246,63 @@ function CompanyForm({initial,action,onSave}:{initial:Company;action:string;onSa
   return <form className="form-stack" noValidate onSubmit={submit}>{companyFields.map(({key,label,type})=><label key={key}>{label}<input name={key} type={type} required value={value[key]} aria-invalid={!!errors[key]} aria-describedby={errors[key]?'error-'+key:undefined} onChange={event=>setValue({...value,[key]:event.target.value})}/>{errors[key]&&<span className="error" id={'error-'+key}>{errors[key]}</span>}</label>)}<button className="button primary">{action}</button></form>
 }
 export function SignIn(){
-  const {update}=useStore()
+  const {state,update,announce}=useStore()
   const [query]=useSearchParams()
   const navigate=useNavigate()
   const destination=query.get('next')==='/checkout'?'/checkout':'/account'
-  function signIn(company:Company){update(previous=>({...previous,company}));navigate(destination,{replace:true})}
+  const knownCustomers=getEffectiveCustomers(state)
+  function signIn(company:Company, customAddresses?:Address[]){
+    update(previous=>{
+      const existingCustomers=getEffectiveCustomers(previous)
+      const already=existingCustomers.some(c=>c.company.toLowerCase()===company.company.toLowerCase()||c.email.toLowerCase()===company.email.toLowerCase())
+      const nextCustomers:AdminCustomer[]=already?existingCustomers:[
+        {
+          id:'cust-'+randomId().slice(0,8).toLowerCase(),
+          company:company.company,
+          contact:company.contact,
+          phone:company.phone,
+          email:company.email,
+          town:company.address.split(',').pop()?.trim().replace(/^\d+\s*/,'')||'Hanau',
+          joined:new Date().toISOString(),
+          newThisWeek:true,
+          returning:false,
+          billingAddress:{id:'addr-bill-'+randomId().slice(0,6),label:company.company,street:company.address,city:'Hanau',postcode:'63450',eligible:true,country:'Germany',useFor:'Billing' as const},
+          deliveryAddress:{id:'addr-del-'+randomId().slice(0,6),label:company.company,street:company.address,city:'Hanau',postcode:'63450',eligible:true,country:'Germany',useFor:'Delivery' as const},
+        },
+        ...existingCustomers,
+      ]
+      return {
+        ...previous,
+        company,
+        addresses:customAddresses??previous.addresses,
+        adminCustomers:nextCustomers,
+      }
+    })
+    announce('Signed in as '+company.company+'.')
+    navigate(destination,{replace:true})
+  }
   return <div className="wrap page"><Breadcrumbs items={[{title:'Business sign-in'}]}/><h1>Business sign-in</h1><div className="two-column sign-in">
-    <section className="panel"><h2>Try a demo business account</h2><p>Use the fictional Example Bistro GmbH account to try checkout and explore sample orders.</p><button className="button primary" onClick={()=>signIn(demoCompany)}>Continue as demo business</button></section>
-    <section className="panel"><h2>Register a demo business</h2><p>Use fictional business details. The form starts with an example.</p><CompanyForm initial={demoCompany} action="Create demo business account" onSave={signIn}/></section>
+    <section className="panel">
+      <h2>Try a demo business account</h2>
+      <p>Use the fictional Example Bistro GmbH account or switch into a registered wholesale customer synced with Staff Admin.</p>
+      <div style={{display:'grid',gap:'10px',marginTop:'12px'}}>
+        <button className="button primary" onClick={()=>signIn(demoCompany)}>Continue as Example Bistro GmbH</button>
+        {knownCustomers.slice(0,3).map(cust=>(
+          <button
+            key={cust.id}
+            type="button"
+            className="button secondary"
+            onClick={()=>signIn(
+              {company:cust.company,contact:cust.contact,phone:cust.phone,email:cust.email,address:`${cust.deliveryAddress.street}, ${cust.deliveryAddress.postcode} ${cust.deliveryAddress.city}`},
+              [cust.deliveryAddress, cust.billingAddress]
+            )}
+          >
+            Sign in as {cust.company} ({cust.town})
+          </button>
+        ))}
+      </div>
+    </section>
+    <section className="panel"><h2>Register a demo business</h2><p>Use fictional business details. The form starts with an example and syncs to Business customers in Admin.</p><CompanyForm initial={demoCompany} action="Create demo business account" onSave={company=>signIn(company)}/></section>
   </div></div>
 }
 const checkoutDraftKey='super8-checkout-v2'
@@ -323,6 +374,7 @@ function formatExpiry(raw:string){
 }
 export function Checkout(){
   const {state,update,announce}=useStore()
+  const {liveProductMap,deliveryRules}=useLiveCatalog()
   const navigate=useNavigate()
   const [draft,setDraft]=useState<CheckoutDraft>(()=>loadCheckoutDraft(state.company,state.addresses))
   const [showShippingPicker,setShowShippingPicker]=useState(false)
@@ -340,15 +392,15 @@ export function Checkout(){
     if(error) setError('')
   }
 
-  const lines=cartLines(state.cart)
+  const lines=cartLines(state.cart,liveProductMap)
   const total=subtotal(lines)
   const matchedSavedAddress=state.addresses.find(entry=>entry.id===draft.addressId)
   const effectiveAddress:Address|undefined=matchedSavedAddress??(
     draft.address1.trim()&&draft.city.trim()
-      ? {id:'checkout-custom',label:draft.company.trim()||`${draft.firstName} ${draft.lastName}`.trim()||'Delivery address',street:draft.address1.trim(),city:draft.city.trim(),postcode:draft.postcode.trim(),eligible:total>=30000}
+      ? {id:'checkout-custom',label:draft.company.trim()||`${draft.firstName} ${draft.lastName}`.trim()||'Delivery address',street:draft.address1.trim(),city:draft.city.trim(),postcode:draft.postcode.trim(),eligible:total>=deliveryRules.minimumCents&&isAddressInServiceArea(draft.postcode,draft.city)}
       : undefined
   )
-  const eligibility=delivery(total,effectiveAddress)
+  const eligibility=delivery(total,effectiveAddress,deliveryRules.minimumCents)
 
   if(!lines.length)return <div className="wrap page"><Empty title="Your cart is empty" body="Add products before returning to checkout."><Link className="button primary" to="/shop">{ui.browse}</Link></Empty></div>
 
@@ -415,13 +467,13 @@ export function Checkout(){
         return
       }
     }
-    if(draft.method==='Delivery'&&total<30000){
-      setError(`Free standard delivery starts at ${money(30000)} net (${money(eligibility.remaining)} more needed). Please choose Store Pickup or add more items.`)
+    if(draft.method==='Delivery'&&total<deliveryRules.minimumCents){
+      setError(`Free standard delivery starts at ${money(deliveryRules.minimumCents)} net (${money(eligibility.remaining)} more needed). Please choose Store Pickup or add more items.`)
       setShowShippingPicker(true)
       return
     }
     const current=loadState()
-    const review=cartLines(current.cart)
+    const review=cartLines(current.cart,liveProductMap)
     if(!review.length||review.some(line=>!line.available)){
       setError('Checkout details changed. Review your cart and item availability.')
       return
@@ -454,19 +506,61 @@ export function Checkout(){
         }
       : undefined
 
+    const existingAdminOrders=getEffectiveOrders(current)
+    const maxNum=existingAdminOrders.reduce((max,o)=>{
+      const m=/^S8-(\d+)$/.exec(o.id)
+      return m?Math.max(max,Number(m[1])):max
+    },1048)
+    const nextOrderId='S8-'+(maxNum+1)
+    const orderCompanyName=createdCompany?.company??(draft.company.trim()||`${draft.firstName.trim()} ${draft.lastName.trim()}`.trim()||'Guest business')
+    const orderContactName=createdCompany?.contact??`${draft.firstName.trim()} ${draft.lastName.trim()}`.trim()
+    const orderEmail=createdCompany?.email??draft.email.trim()
+
+    const existingCustomers=getEffectiveCustomers(current)
+    let matchedCustomer=existingCustomers.find(c=>c.company.toLowerCase()===orderCompanyName.toLowerCase()||c.email.toLowerCase()===orderEmail.toLowerCase())
+    let nextCustomers=existingCustomers
+    if(!matchedCustomer){
+      const cityVal=draft.city.trim()||'Hanau'
+      const pcVal=draft.postcode.trim()||'63450'
+      const streetVal=[draft.address1.trim(),draft.address2.trim()].filter(Boolean).join(', ')||'Warehouse Lane 1'
+      const newCust:AdminCustomer={
+        id:'cust-'+randomId().slice(0,8).toLowerCase(),
+        company:orderCompanyName,
+        contact:orderContactName||orderCompanyName,
+        phone:createdCompany?.phone??'+49 000 000 0000',
+        email:orderEmail||'orders@example.test',
+        town:cityVal,
+        joined:new Date().toISOString(),
+        newThisWeek:true,
+        returning:false,
+        billingAddress:{id:'addr-b-'+randomId().slice(0,6),label:orderCompanyName,company:orderCompanyName,street:streetVal,city:cityVal,postcode:pcVal,country:draft.country,region:draft.region,eligible:isAddressInServiceArea(pcVal,cityVal),useFor:'Billing'},
+        deliveryAddress:orderAddress??{id:'addr-d-'+randomId().slice(0,6),label:orderCompanyName,company:orderCompanyName,street:streetVal,city:cityVal,postcode:pcVal,country:draft.country,region:draft.region,eligible:isAddressInServiceArea(pcVal,cityVal),useFor:'Delivery'},
+      }
+      matchedCustomer=newCust
+      nextCustomers=[newCust,...existingCustomers]
+    }
+
     const order:Order={
-      id:'DEMO-'+randomId(),
+      id:nextOrderId,
       date:new Date().toISOString(),
-      lines:review.map(({id,name,number,unit,contents,quantity,price})=>({id,name,number,unit,contents,quantity,price})),
+      lines:review.map(({id,name,number,unit,contents,quantity,price,packSize,photo})=>({id,name,number,unit,contents,quantity,price,packSize,photo})),
       fulfillment:draft.method,
       payment:draft.payment,
       address:orderAddress,
       status:0,
+      customerId:matchedCustomer.id,
+      companyName:orderCompanyName,
+      contactName:orderContactName,
+      customerEmail:orderEmail,
     }
+    const orderNotif=createNotificationForOrder(order,'Order confirmed')
     const next:typeof current={
       ...current,
       company:createdCompany,
       orders:[order,...current.orders],
+      adminOrders:[order,...existingAdminOrders],
+      adminCustomers:nextCustomers,
+      adminNotifications:[orderNotif,...getEffectiveNotifications(current)],
       cart:{},
     }
     try{saveState(next)}catch{submitted.current=false;setError('The order could not be saved in this browser. Try again with browser storage enabled.');return}
@@ -647,9 +741,9 @@ export function Checkout(){
                 <input type="radio" name="shippingMethod" checked={draft.method==='Delivery'} onChange={()=>{patch('method','Delivery');setShowShippingPicker(false)}}/>
                 <div>
                   <strong>Standard Delivery</strong>
-                  <small>{total>=30000?'Minimum order reached — Free B2B route delivery':`${money(eligibility.remaining)} more needed for €300 net delivery minimum`}</small>
+                  <small>{total>=deliveryRules.minimumCents?'Minimum order reached — Free B2B route delivery':`${money(eligibility.remaining)} more needed for ${money(deliveryRules.minimumCents)} net delivery minimum`}</small>
                 </div>
-                <span className="picker-price">{total>=30000?'Free':'€300 min'}</span>
+                <span className="picker-price">{total>=deliveryRules.minimumCents?'Free':'€300 min'}</span>
               </label>
             </div>
           )}
@@ -674,7 +768,7 @@ export function Checkout(){
                   <input type="radio" name="paymentMethod" checked={draft.payment===option} onChange={()=>{patch('payment',option);if(option!=='Credit card') setShowPaymentPicker(false)}}/>
                   <div>
                     <strong>{option==='Credit card'?'Credit / Debit Card':option}</strong>
-                    <small>{option==='Credit card'?'Visa, Mastercard, Maestro':option==='Invoice'?'B2B Net 14 days invoice':'Express PayPal demo checkout'}</small>
+                    <small>{option==='Credit card'?'Visa, Mastercard, Maestro':option==='Invoice'?'B2B Net 14 days invoice':option==='Giro'?'SEPA / Giro bank transfer':'Express PayPal demo checkout'}</small>
                   </div>
                 </label>
               ))}
@@ -773,9 +867,10 @@ function OrderLines({order}:{order:Order}){
 }
 function ReorderButton({order}:{order:Order}){
   const {update}=useStore()
+  const {liveProductMap}=useLiveCatalog()
   const navigate=useNavigate()
   return <button className="button secondary" onClick={()=>{
-    const result=reorder(loadState().cart,order)
+    const result=reorder(loadState().cart,order,liveProductMap)
     update(previous=>({...previous,cart:result.cart}))
     navigate('/cart',{state:{messages:result.messages}})
   }}>Reorder</button>
@@ -787,11 +882,15 @@ export function OrderPage(){
   const {state}=useStore()
   const {id}=useParams()
   const location=useLocation()
-  const order=[...state.orders,...(state.company?history:[])].find(entry=>entry.id===id)
+  const allOrders=[...state.orders,...getEffectiveOrders(state),...(state.company?history:[])]
+  const order=allOrders.find(entry=>entry.id===id)
   if(!order)return <div className="wrap page"><Empty title="Order not found" body="Open My account to see the demo orders available in this browser."><Link className="button primary" to="/account">My account</Link></Empty></div>
-  return <div className="wrap page"><Breadcrumbs items={[{title:'My account',to:'/account'},{title:'Order details'}]}/><h1>{location.state?.placed?'Demo order received':'Order details'}</h1>
+  const orderNotifs=getEffectiveNotifications(state).filter(n=>n.orderId===order.id)
+  return <div className="wrap page"><Breadcrumbs items={[{title:'My account',to:'/account'},{title:'Order details'}]}/><h1>{location.state?.placed?'Order received':'Order details'}</h1>
     <p className="order-reference">{order.id} · {dateLabel(order.date)}</p>
-    <div className="two-column"><section className="panel"><h2>{order.fulfillment} status</h2><StatusTimeline order={order}/><p>Demo payment: {order.payment}</p>{order.address&&<p>{order.address.label} · {order.address.street}, {order.address.postcode} {order.address.city}</p>}<ReorderButton order={order}/></section>
+    <div className="two-column"><section className="panel"><h2>{order.fulfillment} status</h2><StatusTimeline order={order}/>
+      {orderNotifs.length>0&&<div className="notice" style={{marginBlock:'14px'}} role="status"><strong>Latest customer notice:</strong> {orderNotifs[0].title} — {orderNotifs[0].body}</div>}
+      <p>Payment method: {order.payment}</p>{order.address&&<p>{order.address.label} · {order.address.street}, {order.address.postcode} {order.address.city}</p>}<ReorderButton order={order}/></section>
       <CartSummary lines={order.lines} threshold={false}><OrderLines order={order}/><Link to="/account?tab=Orders" className="inline-link">View my orders</Link></CartSummary></div>
   </div>
 }
@@ -1063,6 +1162,7 @@ function splitContactName(contact?:string){
 
 export function Account(){
   const {state,update,announce,showAddedPopup}=useStore()
+  const {liveProductMap}=useLiveCatalog()
   const [query,setQuery]=useSearchParams()
   const requested=query.get('tab')??'Overview'
   const section:AccountSection=accountTabAlias[requested]??'Overview'
@@ -1148,7 +1248,17 @@ export function Account(){
       email:em,
       address:state.company?.address??demoCompany.address,
     }
-    update(previous=>({...previous,company:nextCompany}))
+    update(previous=>{
+      const existingCustomers=getEffectiveCustomers(previous)
+      const prevEmail=(previous.company?.email??'').toLowerCase()
+      const prevComp=(previous.company?.company??'').toLowerCase()
+      const updatedCustomers=existingCustomers.map(c=>
+        (c.email.toLowerCase()===prevEmail||c.company.toLowerCase()===prevComp)
+          ? {...c,company:nextCompany.company,contact:nextCompany.contact,phone:nextCompany.phone,email:nextCompany.email}
+          : c
+      )
+      return {...previous,company:nextCompany,adminCustomers:updatedCustomers}
+    })
     setEditError('')
     setEditFeedback('Success: Your account has been successfully updated.')
     announce('Account information updated.')
@@ -1192,8 +1302,21 @@ export function Account(){
     announce('Affiliate account details saved.')
   }
 
-  const favorites=state.favorites.flatMap(id=>byId.get(id)??[])
-  const visibleOrders=state.company?[...state.orders,...history]:state.orders
+  const favorites=state.favorites.flatMap(id=>{
+    const item=liveProductMap.get(id)
+    return item&&item.active!==false?[item]:[]
+  })
+  const adminMatchedOrders=state.company
+    ? getEffectiveOrders(state).filter(o=>
+        (o.companyName&&o.companyName.toLowerCase()===state.company!.company.toLowerCase())||
+        (o.customerEmail&&o.customerEmail.toLowerCase()===state.company!.email.toLowerCase())
+      )
+    : []
+  const orderMap=new Map<string,Order>()
+  for(const o of [...state.orders,...adminMatchedOrders,...(state.company?.company===demoCompany.company?history:[])]){
+    if(!orderMap.has(o.id)) orderMap.set(o.id,o)
+  }
+  const visibleOrders=Array.from(orderMap.values())
 
   const breadcrumbItems:{title:string;to?:string}[]=
     section==='Overview' ? [{title:'Account'}] :
@@ -1376,7 +1499,7 @@ export function Account(){
                       <tr key={item.id}>
                         <td data-label="IMAGE" className="wishlist-img-cell">
                           <Link className="wishlist-thumb" to={'/product/'+item.slug}>
-                            <img src={'/products/'+item.photo+'.webp'} alt={item.name} width={52} height={52}/>
+                            <img src={productImageSrc(item.photo)} alt={item.name} width={52} height={52}/>
                           </Link>
                         </td>
                         <td data-label="PRODUCT NAME" className="wishlist-name-cell">

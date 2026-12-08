@@ -1,22 +1,23 @@
 import {useEffect,useRef,useState} from 'react'
 import {Link,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom'
 import {ArrowLeft,ArrowRight,ChevronDown,SlidersHorizontal,X,Zap} from 'lucide-react'
-import {catalogScope,departments,facetKeys,filterValue,labels,products,results,shopLink,ui,withoutFilters,type Product} from './catalog'
+import {catalogScope,departments,facetKeys,filterValue,labels,results,shopLink,ui,withoutFilters,type Product} from './catalog'
 import {AddButton,BrandsAndCategoriesSection,Breadcrumbs,Drawer,Empty,Favorite,FeaturedCategories,HeroSection,HotDealsSection,Price,ProductCard,ProductListRow,ProductPhoto,ProductTable,Quantity,RelatedInfoSection,Stock} from './components'
 import {history} from './model'
-import {useStore} from './store'
+import {useLiveCatalog,useStore} from './store'
 
-export function Home(){
+export function Home({categoriesOpen}:{categoriesOpen:boolean}){
   const {state}=useStore()
+  const {liveProducts}=useLiveCatalog()
   const [activeDept,setActiveDept]=useState('')
   const shelfRef=useRef<HTMLDivElement>(null)
   const counts=new Map<string,number>()
   for(const order of [...state.orders,...history]) for(const line of order.lines) counts.set(line.id,(counts.get(line.id)??0)+line.quantity)
-  const frequent=products.filter(item=>counts.has(item.id)).sort((a,b)=>counts.get(b.id)!-counts.get(a.id)!).slice(0,10)
-  const featuredSkus=['001PB','196040','043','390H','647','100IP','081W','493c','770T','808']
-  const defaultPopular=featuredSkus.map(num=>products.find(item=>item.number===num)).filter((item):item is Product=>Boolean(item))
+  const frequent=liveProducts.filter(item=>counts.has(item.id)).sort((a,b)=>counts.get(b.id)!-counts.get(a.id)!).slice(0,10)
+  const featuredSkus=['BX-150','BW-750','CP-300','BG-250','001PB','196040','043','390H','647','100IP']
+  const defaultPopular=featuredSkus.map(num=>liveProducts.find(item=>item.number===num)).filter((item):item is typeof liveProducts[number]=>Boolean(item))
   const showcaseItems=activeDept
-    ? products.filter(item=>item.department===activeDept&&item.available).slice(0,10)
+    ? liveProducts.filter(item=>item.department===activeDept&&item.available).slice(0,10)
     : (state.company&&frequent.length>=5?frequent:defaultPopular)
 
   function scrollShelf(dir:'left'|'right'){
@@ -35,7 +36,7 @@ export function Home(){
   }
 
   return <>
-    <HeroSection/>
+    <HeroSection categoriesOpen={categoriesOpen}/>
     <div className="wrap home-content"><h1 className="sr-only">SUPER 8 PACK wholesale storefront</h1>
       <FeaturedCategories/>
       <section className="home-products home-showcase" aria-labelledby="home-showcase-heading">
@@ -220,15 +221,16 @@ const viewOptions:{mode:ViewMode;label:string}[]=[
 ]
 const PAGE_SIZE=48
 export function Shop() {
+  const {liveProducts,liveCategories}=useLiveCatalog()
   const [query,setQuery]=useSearchParams()
   const [pending,setPending]=useState<URLSearchParams|null>(null)
   const [shown,setShown]=useState(PAGE_SIZE)
-  const [viewMode,setViewMode]=useState<ViewMode>('table')
+  const [viewMode,setViewMode]=useState<ViewMode>(()=>window.matchMedia('(max-width:720px)').matches?'grid-2':'table')
   const filterTrigger=useRef<HTMLButtonElement>(null)
   const searchKey=query.toString()
   useEffect(()=>{setShown(PAGE_SIZE)},[searchKey])
   useEffect(()=>{requestAnimationFrame(()=>window.lazySizes?.loader?.checkElems?.())},[viewMode,shown])
-  const scope=catalogScope(query)
+  const scope=catalogScope(query,liveProducts)
   const listing=results(scope,query)
   const visible=listing.slice(0,shown)
   const dept=departments.find(item=>item.id===query.get('department'))
@@ -239,11 +241,15 @@ export function Shop() {
   const clear=()=>setQuery(withoutFilters(query),{replace:true,preventScrollReset:true})
   const apply=(next:URLSearchParams)=>setQuery(next,{replace:true,preventScrollReset:true})
   const pendingCount=pending?results(scope,pending).length:0
+  const deptCategoryChips=dept?Array.from(new Set([
+    ...dept.groups.flatMap(([, ...categories])=>categories),
+    ...liveCategories.filter(c=>c.departmentId===dept.id&&c.parentId!==null).map(c=>c.storefrontCategory||c.name),
+  ])):[]
   function closeFilters(){setPending(null);requestAnimationFrame(()=>filterTrigger.current?.focus())}
   return <div className="wrap page">
     <Breadcrumbs items={[{title:ui.shop,to:dept||category||search?'/shop':undefined},...(dept?[{title:dept.name,to:category?shopLink(dept.id):undefined}]:[]),...(category?[{title:category}]:[])]}/>
     <h1>{title}</h1>
-    {dept&&<div className="category-chips">{dept.groups.flatMap(([, ...categories])=>categories).map(name=><Link key={name} to={shopLink(dept.id,name)} aria-current={name===category?'page':undefined}>{name}</Link>)}</div>}
+    {dept&&<div className="category-chips">{deptCategoryChips.map(name=><Link key={name} to={shopLink(dept.id,name)} aria-current={name===category?'page':undefined}>{name}</Link>)}</div>}
     <div className="catalog-layout">
       <aside className="filters"><div className="filter-title"><h2>Filters</h2>{!!chips.length&&<button className="text-button" onClick={clear}>{ui.clear}</button>}</div><Filters scope={scope} query={query} change={apply}/></aside>
       <section className="listing" aria-label="Products">
@@ -298,10 +304,11 @@ export function ProductPage(){
   const location=useLocation()
   const navigate=useNavigate()
   const {update,closeAddedPopup}=useStore()
-  const item=products.find(entry=>entry.slug===slug)
+  const {liveProducts}=useLiveCatalog()
+  const item=liveProducts.find(entry=>entry.slug===slug)
   const [quantity,setQuantity]=useState(1)
   if(!item)return <div className="wrap page"><Empty title="Product not found" body="Browse the catalog to find available products."><Link to="/shop" className="button primary">{ui.browse}</Link></Empty></div>
-  const dept=departments.find(entry=>entry.id===item.department)!
+  const dept=departments.find(entry=>entry.id===item.department)??departments[0]
   const from=location.state?.listing as string|undefined
   function buyNow(){
     if(!item||!item.available||quantity<1) return
@@ -311,8 +318,8 @@ export function ProductPage(){
   }
   return <div className="wrap page"><Breadcrumbs items={[{title:ui.shop,to:from?.startsWith('/shop')?from:'/shop'},{title:dept.name,to:shopLink(dept.id)},{title:item.category,to:shopLink(dept.id,item.category)},{title:item.name}]}/>
     <div className="product-detail"><div className="detail-photo"><ProductPhoto item={item}/><Favorite item={item}/></div>
-      <section className="detail-info"><span className="muted">Item {item.number}</span><h1>{item.name}</h1><p>{item.contents}</p><Stock available={item.available}/><div className="detail-price"><Price cents={item.price} unit={item.unit}/></div>
+      <section className="detail-info"><span className="muted">Item {item.number}</span><h1>{item.name}</h1><p>{item.contents}</p>{item.description&&<p>{item.description}</p>}<Stock available={item.available}/><div className="detail-price"><Price cents={item.price} unit={item.unit}/></div>
       <div className="detail-buy"><div><span className="field-caption">Cartons</span><Quantity name={item.name} value={quantity} change={setQuantity}/></div><AddButton item={item} quantity={quantity}/><button type="button" className="button buy-now-btn" disabled={!item.available||quantity<1} onClick={buyNow}><Zap size={17}/>Buy Now</button></div>
-      <h2>Product details</h2><dl className="specs">{Object.entries(item.attributes).map(([key,value])=><div key={key}><dt>{labels[key]}</dt><dd>{value}</dd></div>)}</dl></section></div>
+      <h2>Product details</h2><dl className="specs">{Object.entries(item.attributes).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{value}</dd></div>)}</dl></section></div>
   </div>
 }

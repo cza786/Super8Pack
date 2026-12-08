@@ -862,9 +862,9 @@ export function shopLink(department?:string, category?:string) {
 export function filterValue(item:Product,key:string) {
   return key==='stock' ? (item.available ? ui.available : ui.unavailable) : item.attributes[key]
 }
-export function catalogScope(query:URLSearchParams) {
+export function catalogScope(query:URLSearchParams, list:Product[] = products) {
   const words = (query.get('q')??'').trim().toLowerCase().split(/\s+/).filter(Boolean)
-  return products.filter(item => {
+  return list.filter(item => {
     const department = departments.find(entry=>entry.id===item.department)?.name
     const searchable = [item.name,item.number,item.category,department,item.contents,item.keywords??'',...Object.values(item.attributes)].join(' ').toLowerCase()
     return (!query.get('department')||item.department===query.get('department')) &&

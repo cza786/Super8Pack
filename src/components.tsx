@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AlarmClock, ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CreditCard, Headphones, Heart, LayoutGrid, Percent, RefreshCw, Rocket, Search, ShoppingBag, ShoppingCart, Star, Tag, Trash2, UserRound, Menu, X, Package, Coffee, Utensils, CookingPot, Store, Minus, Plus, Check, Truck } from 'lucide-react'
-import { departments, featuredCategories, products, shopLink, ui, type Product } from './catalog'
-import { cartLines, delivery, money, setQuantity, subtotal, type Line } from './model'
-import { useStore } from './store'
+import { AlarmClock, ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CreditCard, Headphones, Heart, LayoutGrid, Lock, Percent, RefreshCw, Rocket, Search, ShoppingBag, ShoppingCart, Star, Tag, Trash2, UserRound, Menu, X, Package, Coffee, Utensils, CookingPot, Store, Minus, Plus, Check, Truck } from 'lucide-react'
+import { departments, featuredCategories, shopLink, ui, type Product } from './catalog'
+import { cartLines, delivery, money, productImageSrc, setQuantity, subtotal, type Line } from './model'
+import { useLiveCatalog, useStore } from './store'
 
 export const departmentIcons = { package: Package, cup: Coffee, food: Utensils, clean: CookingPot, shop: Store }
 export function DepartmentIcon({ name }: { name: string }) {
@@ -11,8 +11,17 @@ export function DepartmentIcon({ name }: { name: string }) {
   return <Icon size={23} strokeWidth={1.65} />
 }
 export function Wordmark() { return <Link aria-label="SUPER 8 PACK home" className="wordmark" to="/">SUPER <b>8</b> PACK</Link> }
-export function Header() {
+// Keep this breakpoint aligned with the hero sidebar styles.
+const heroSidebarMedia = window.matchMedia('(width > 1190px)')
+function subscribeToHeroSidebarMedia(onChange: () => void) {
+  heroSidebarMedia.addEventListener('change', onChange)
+  return () => heroSidebarMedia.removeEventListener('change', onChange)
+}
+function isHeroSidebarLayout() { return heroSidebarMedia.matches }
+
+export function Header({ heroCategoriesOpen, toggleHeroCategories }: { heroCategoriesOpen: boolean; toggleHeroCategories: () => void }) {
   const { state, update, announce } = useStore()
+  const { liveProductMap } = useLiveCatalog()
   const location = useLocation()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -34,11 +43,15 @@ export function Header() {
   const active = departments.find(item => item.id === desktop)
   const activeCatEntry = heroSidebarItems.find(item => item.id === activeCatId && item.links?.length)
   const section = departments.find(item => item.id === sub)
-  const headerCartLines = cartLines(state.cart)
+  const headerCartLines = cartLines(state.cart, liveProductMap)
   const count = headerCartLines.reduce((sum, line) => sum + line.quantity, 0)
   const headerCartTotal = subtotal(headerCartLines)
   const favCount = state.favorites.length
   const isHome = location.pathname === '/'
+  const desktopLayout = useSyncExternalStore(subscribeToHeroSidebarMedia, isHeroSidebarLayout)
+  const controlsHeroSidebar = isHome && desktopLayout
+  const categoriesExpanded = controlsHeroSidebar ? heroCategoriesOpen : catsOpen
+  const dropdownOpen = !controlsHeroSidebar && catsOpen
   useEffect(() => {
     setDesktop(''); setCatsOpen(false); setMobile(false); setSub(''); setCartHoverOpen(false); setAccountHoverOpen(false)
     const params = new URLSearchParams(location.search)
@@ -58,13 +71,13 @@ export function Header() {
     return () => { document.removeEventListener('click', outside); document.removeEventListener('keydown', escape) }
   }, [desktop])
   useEffect(() => {
-    if (!catsOpen) return
+    if (!dropdownOpen) return
     function outside(event: MouseEvent) { if (!catsWrap.current?.contains(event.target as Node)) setCatsOpen(false) }
     function escape(event: KeyboardEvent) { if (event.key === 'Escape') { setCatsOpen(false); catsTrigger.current?.focus() } }
     document.addEventListener('click', outside)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('click', outside); document.removeEventListener('keydown', escape) }
-  }, [catsOpen])
+  }, [dropdownOpen])
   function closeMobile() { setMobile(false); setSub(''); requestAnimationFrame(() => mobileTrigger.current?.focus()) }
   function openMiniCart() {
     clearTimeout(hoverCloseTimer.current)
@@ -103,6 +116,7 @@ export function Header() {
           <Link to="/account?tab=Orders"><Package size={14} /><span>Track Orders</span></Link>
           <Link to="/shop"><Tag size={14} /><span>Catalog</span></Link>
           <Link to="/contact"><Headphones size={14} /><span>Contact Us</span></Link>
+          <Link to="/admin"><Lock size={14} /><span>Staff Admin</span></Link>
         </div>
       </div>
     </div>
@@ -195,7 +209,7 @@ export function Header() {
                   {headerCartLines.map(line => (
                     <div className="mini-cart-item" key={line.id}>
                       <Link className="mini-cart-thumb" to={'/product/' + line.slug} onClick={() => setCartHoverOpen(false)}>
-                        <img src={'/products/' + line.photo + '.webp'} alt={line.name} width={52} height={52} />
+                        <img src={productImageSrc(line.photo)} alt={line.name} width={52} height={52} />
                       </Link>
                       <div className="mini-cart-info">
                         <Link className="mini-cart-name" to={'/product/' + line.slug} onClick={() => setCartHoverOpen(false)}>{line.name}</Link>
@@ -267,17 +281,17 @@ export function Header() {
           <button
             ref={catsTrigger}
             type="button"
-            className={'static-cats-btn' + (catsOpen ? ' is-open' : '')}
-            aria-expanded={catsOpen}
-            aria-controls="static-categories-menu"
-            onClick={() => setCatsOpen(open => !open)}
+            className={'static-cats-btn' + (categoriesExpanded ? ' is-open' : '')}
+            aria-expanded={categoriesExpanded}
+            aria-controls={controlsHeroSidebar ? 'hero-categories-list' : 'static-categories-menu'}
+            onClick={controlsHeroSidebar ? toggleHeroCategories : () => setCatsOpen(open => !open)}
           >
             <LayoutGrid size={17} strokeWidth={2} aria-hidden="true" />
             <span>All Categories</span>
             <ChevronDown size={15} className="static-cats-chevron" aria-hidden="true" />
           </button>
 
-          {catsOpen && (
+          {dropdownOpen && (
             <div id="static-categories-menu" className="static-cats-dropdown" role="region" aria-label="All wholesale categories">
               <div className="static-cats-list">
                 {heroSidebarItems.map(entry => {
@@ -538,7 +552,7 @@ const heroSlides = [
   },
 ]
 
-export function HeroSection() {
+export function HeroSection({ categoriesOpen }: { categoriesOpen: boolean }) {
   const [slideIndex, setSlideIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [activeSidebar, setActiveSidebar] = useState('')
@@ -559,8 +573,8 @@ export function HeroSection() {
   }
 
   return <section className="hero-section" aria-label="Storefront highlights">
-    <div className="wrap hero-shell">
-      <aside id="hero-categories-list" className="hero-sidebar" aria-label="Wholesale categories" onMouseLeave={() => setActiveSidebar('')}>
+    <div className={'wrap hero-shell' + (categoriesOpen ? ' has-sidebar' : '')}>
+      <aside id="hero-categories-list" className="hero-sidebar" hidden={!categoriesOpen} aria-label="Wholesale categories" onMouseLeave={() => setActiveSidebar('')}>
         <ul className="hero-sidebar-list">
           {heroSidebarItems.map(entry => {
             const hasSub = Boolean(entry.links?.length)
@@ -684,7 +698,7 @@ export function FeaturedCategories() {
 }
 
 export function ProductPhoto({ item }: { item: Product }) {
-  return <div className="product-photo"><LazyImage src={'/products/' + item.photo + '.webp'} alt={item.name} width={400} height={400} /></div>
+  return <div className="product-photo"><LazyImage src={productImageSrc(item.photo)} alt={item.name} width={400} height={400} /></div>
 }
 export function Favorite({ item }: { item: Product }) {
   const { state, update } = useStore()
@@ -856,8 +870,9 @@ function deliveryPeriodLabel() {
 
 export function ShoppingCartContent({ addedCount = 0, messages = [], onContinue, onNavigate }: { addedCount?: number; messages?: string[]; onContinue: () => void; onNavigate: () => void }) {
   const { state, update } = useStore()
+  const { liveProductMap } = useLiveCatalog()
   const navigate = useNavigate()
-  const lines = cartLines(state.cart)
+  const lines = cartLines(state.cart, liveProductMap)
   const total = subtotal(lines)
   const { remaining } = delivery(total)
   const [shippingInfo, setShippingInfo] = useState(false)
@@ -949,6 +964,7 @@ export function CartDrawer() {
 
 export function AddedToCartModal() {
   const { state, addedPopup, closeAddedPopup } = useStore()
+  const { liveProductMap } = useLiveCatalog()
   const navigate = useNavigate()
   const ref = useRef<HTMLDialogElement>(null)
   const location = useLocation()
@@ -969,7 +985,7 @@ export function AddedToCartModal() {
 
   if (!addedPopup) return null
   const { item, quantity } = addedPopup
-  const lines = cartLines(state.cart)
+  const lines = cartLines(state.cart, liveProductMap)
   const total = subtotal(lines)
   const totalItems = lines.reduce((sum, line) => sum + line.quantity, 0)
 
@@ -981,7 +997,7 @@ export function AddedToCartModal() {
       <div className="added-modal-left">
         <p className="added-success-msg">Added to cart successfully. What is next?</p>
         <div className="added-item-preview">
-          <div className="added-item-thumb"><img src={'/products/' + item.photo + '.webp'} alt={item.name} width={120} height={120} /></div>
+          <div className="added-item-thumb"><img src={productImageSrc(item.photo)} alt={item.name} width={120} height={120} /></div>
           <div className="added-item-meta">
             <Link className="added-item-name" to={'/product/' + item.slug} onClick={dismiss}>{item.name}</Link>
             <p className="added-item-qty">{quantity} × <strong>{item.price > 0 ? money(item.price) : 'On request'}</strong></p>
@@ -1021,15 +1037,16 @@ const hotDealSpecs: { number: string; discountPct: number; rating: number }[] = 
 
 export function HotDealsSection() {
   const { update, showAddedPopup } = useStore()
+  const { liveProducts } = useLiveCatalog()
   const dealItems = hotDealSpecs
     .map(spec => {
-      const item = products.find(p => p.number.toLowerCase() === spec.number.toLowerCase() && p.available && p.price > 0)
-        ?? products.find(p => p.available && p.price > 0)
+      const item = liveProducts.find(p => p.number.toLowerCase() === spec.number.toLowerCase() && p.available && p.price > 0)
+        ?? liveProducts.find(p => p.available && p.price > 0)
       if (!item) return null
       const originalCents = Math.round(item.price / (1 - spec.discountPct / 100))
       return { item, discountPct: spec.discountPct, originalCents, rating: spec.rating }
     })
-    .filter((entry): entry is { item: Product; discountPct: number; originalCents: number; rating: number } => Boolean(entry))
+    .filter((entry): entry is { item: typeof liveProducts[number]; discountPct: number; originalCents: number; rating: number } => Boolean(entry))
 
   const [step, setStep] = useState(0)
   const [instantReset, setInstantReset] = useState(false)
@@ -1097,7 +1114,7 @@ export function HotDealsSection() {
                 <div className="hot-deal-media">
                   <span className="hot-deal-badge">-{entry.discountPct}%</span>
                   <Link className="hot-deal-photo" to={'/product/' + entry.item.slug}>
-                    <img src={'/products/' + entry.item.photo + '.webp'} alt={entry.item.name} width={220} height={220} loading="lazy" />
+                    <img src={productImageSrc(entry.item.photo)} alt={entry.item.name} width={220} height={220} loading="lazy" />
                   </Link>
                   <div className="card-actions">
                     <button
@@ -1386,6 +1403,7 @@ const footerColumns = [
       { label: 'Track Orders', to: '/account?tab=Orders' },
       { label: 'Checkout', to: '/checkout' },
       { label: 'Addresses', to: '/account?tab=Addresses' },
+      { label: 'Staff Admin', to: '/admin' },
     ],
   },
 ]

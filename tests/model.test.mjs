@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {cartLines,delivery,demoAddresses,history,reorder,subtotal} from '../src/model.ts'
+import {cartLines,delivery,demoAddresses,emptyState,history,reorder,subtotal} from '../src/model.ts'
 import {catalogScope,featuredCategories,results} from '../src/catalog.ts'
+import {createNotificationForOrder,getEffectiveOrders,getEffectiveProducts,isAddressInServiceArea} from '../src/adminData.ts'
 
 test('cart demo and exact delivery boundary',()=>{
   const cart={'001pb-brown-hamburger-box-paper-w':4,'043-salad-bowl-b3':2}
@@ -38,4 +39,28 @@ test('featured categories map to valid non-empty catalog sections',()=>{
     const matched=catalogScope(new URLSearchParams({department:item.department,category:item.category}))
     assert.equal(matched.length>0,true,`Expected products for ${item.category}`)
   }
+})
+test('admin dummy dataset reconciles weekly totals and syncs overrides to customer catalog',()=>{
+  const orders=getEffectiveOrders(emptyState)
+  assert.equal(orders.length,12)
+  const weeklyRevenue=orders.reduce((sum,o)=>sum+subtotal(o.lines),0)
+  assert.equal(weeklyRevenue,272800)
+
+  const stateWithOverride={
+    ...emptyState,
+    productOverrides:{
+      'bx-150-kraft-burger-box':{price:5000,available:false},
+      'sp-060-sauce-pot-60ml':{active:true},
+    },
+  }
+  const visible=getEffectiveProducts(stateWithOverride,false)
+  const bx=visible.find(p=>p.id==='bx-150-kraft-burger-box')
+  assert.equal(bx?.price,5000)
+  assert.equal(bx?.available,false)
+  assert.equal(visible.some(p=>p.id==='sp-060-sauce-pot-60ml'),true)
+
+  const notif=createNotificationForOrder(orders[0],'Out for delivery')
+  assert.equal(notif.event,'Out for delivery')
+  assert.equal(isAddressInServiceArea('63450','Hanau'),true)
+  assert.equal(isAddressInServiceArea('20095','Hamburg'),false)
 })
